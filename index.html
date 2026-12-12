@@ -52,29 +52,54 @@ const RULES=[
 [/refund|cashback|prize|lottery|won|reward|free money/i,14,"Refund / prize / cashback bait."],
 [/do not tell|keep.*secret|don't inform/i,14,"Asks for secrecy — a strong social-engineering signal."],
 [/helpdesk|customer care|support team/i,8,"Claims to be bank helpdesk/support in a personal message."],
-[/collect request|approve.*request/i,16,"Collect-request pattern: approving sends money OUT, not in."]];
-function analyze(){
+[/collect request|approve.*request/i,16,"Collect-request pattern: approving sends money OUT, not in."],
+[/upi:\/\/pay/i,30,"This is a upi://pay link — a PAY request. Opening it sends money OUT, it never receives money."],
+[/(collect|कलेक्ट|కలెక్ట్)[\s\S]{0,80}(receive|pin|approve|accept|मिल|పొంద|వస్తుంది)|(receive|मिलेंगे|వస్తుంది)[\s\S]{0,80}(collect|कलेक्ट|కలెక్ట్)/i,40,"Collect request to RECEIVE money is fraud: approving a collect request + PIN sends money OUT."],
+[/(scan|स्कैन|స్కాన్)[\s\S]{0,60}(qr|क्यूआर|క్యూఆర్)|(qr|क्यूआर|క్యూఆర్)[\s\S]{0,80}(pin|पिन|పిన్|enter|डाल|వేయ)/i,40,"Scan QR + enter PIN to receive money is fraud: QR+PIN always pays OUT."],
+[/पिन|pin\s*(dalo|daalo|dalna|batao)|పిన్/i,22,"PIN मांगा गया / PIN అడిగారు — PIN is only for sending money, never receiving."],
+[/ओटीपी|otp\s*(bhejo|batao|do)|ఓటీపీ/i,22,"OTP मांगा गया / OTP అడిగారు — banks never ask for OTP."],
+[/केवाईसी|kyc\s*(update|karo|verify)|కేవైసీ/i,14,"KYC update का दबाव / KYC ఒత్తిడి — verify only inside your bank app."],
+[/रिफंड|वापसी|refund\s*(milega|aayega)|రీఫండ్|వాపసు/i,14,"Refund का लालच / Refund ఎర — refund never needs PIN, QR or collect approval."],
+[/तुरंत|जल्दी|jaldi|turant|వెంటనే|త్వరగా/i,12,"Urgency: तुरंत/जल्दी / వెంటనే — pressure to act without thinking."],
+[/ब्लॉक|बंद हो|account\s*block|block\s*ho|బ్లాక్|మూసివే/i,14,"Account block की धमकी / Account block బెదిరింపు."],
+[/लिंक|link\s*(kholo|click|par)|లింక్/i,12,"Link खोलने को कहा / Link తెరవమన్నారు — unknown links can steal money."],
+[/कलेक्ट|collect\s*(accept|approve|karo)|కలెక్ట్/i,18,"Collect request — approve करने से पैसे जाते हैं / approve చేస్తే డబ్బు వెళ్తుంది."],
+[/क्यूआर|qr\s*(scan|code)|క్యూఆర్/i,16,"QR scan — QR scan करके PIN डालने से पैसे जाते हैं / QR scan చేసి PIN వేస్తే డబ్బు వెళ్తుంది."]];
+const VERDICTS={
+ high:["HIGH RISK — Do not pay. Do not enter PIN.","उच्च जोखिम — पैसे न भेजें। PIN न डालें। PIN डालने से पैसे जाते हैं, आते नहीं।","అధిక ప్రమాదం — డబ్బు పంపకండి. PIN వేయకండి. PIN వేస్తే డబ్బు వెళ్తుంది, రాదు."],
+ mid:["SUSPICIOUS — Verify in your bank app first. Do not use links or numbers in the message.","संदिग्ध — पहले बैंक ऐप में खुद चेक करें। मैसेज के लिंक/नंबर का इस्तेमाल न करें।","అనుమానాస్పదం — ముందు బ్యాంక్ యాప్‌లో మీరే చూడండి. మెసేజ్‌లోని లింక్/నంబర్ వాడకండి."],
+ low:["LOW RISK — Still verify balance in your bank app before acting.","कम जोखिम — फिर भी कार्रवाई से पहले बैंक ऐप में बैलेंस चेक करें।","తక్కువ ప్రమాదం — అయినా చర్యకు ముందు బ్యాంక్ యాప్‌లో బ్యాలెన్స్ చూడండి."],
+ none:["NOT ENOUGH INFORMATION — Paste the full message (at least 15 characters) to get a verdict.","जानकारी कम है — पूरा मैसेज पेस्ट करें (कम से कम 15 अक्षर)।","సమాచారం సరిపోదు — పూర్తి మెసేజ్ పేస్ట్ చేయండి (కనీసం 15 అక్షరాలు)."]};
+function scoreText(text,act,senderVal,amtVal,ticked){
  let score=0,flags=[];
- const text=msg.value;
  RULES.forEach(([re,pts,why])=>{if(re.test(text)){score+=pts;flags.push([pts,why])}});
- if(action.value==='pin'){score+=25;flags.push([25,"You selected: enter PIN to receive money."])}
- if(action.value==='otp'){score+=25;flags.push([25,"You selected: share OTP / screen."])}
- if(action.value==='link'){score+=12;flags.push([12,"You selected: click link / download app."])}
- const s=sender.value.toLowerCase();
+ if(act==='pin'){score+=25;flags.push([25,"You selected: enter PIN to receive money."])}
+ if(act==='otp'){score+=25;flags.push([25,"You selected: share OTP / screen."])}
+ if(act==='link'){score+=12;flags.push([12,"You selected: click link / download app."])}
+ const s=(senderVal||'').toLowerCase();
  if(/help|refund|support|kyc|bank|sbi|paytm|phonepe|gpay/.test(s)&&s.includes('@')){score+=12;flags.push([12,"Sender UPI ID impersonates a bank/brand (help/refund/support in handle)."])}
- const a=+amt.value; if(a>=1000&&a%1000===999||a===4999||a===9999){score+=5;flags.push([5,"Amount pattern ₹x,999 is common in scam scripts."])}
- const ticked=document.querySelectorAll('.chk:checked').length;
+ const a=+amtVal; if(a>=1000&&a%1000===999||a===4999||a===9999){score+=5;flags.push([5,"Amount pattern ₹x,999 is common in scam scripts."])}
  if(ticked){score+=ticked*7;flags.push([ticked*7,ticked+" fake-screenshot red flag(s) ticked."])}
- score=Math.min(100,score);
- const color=score>=60?'#ff4d4d':score>=30?'#ffb020':'#2ecc71';
- document.getElementById('score').textContent=score;
+ return {score:Math.min(100,score),flags};
+}
+if(typeof window!=='undefined')window.UPI_SHIELD={scoreText,RULES,VERDICTS};
+function analyze(){
+ const text=msg.value||'';
+ const ticked=document.querySelectorAll('.chk:checked').length;
+ const enough=text.trim().length>=15;
+ const r=scoreText(text,action.value,sender.value,amt.value,ticked);
+ const score=enough?r.score:0, flags=r.flags;
+ const tier=!enough?'none':score>=60?'high':score>=30?'mid':'low';
+ const color=tier==='high'?'#ff4d4d':tier==='mid'?'#ffb020':tier==='low'?'#2ecc71':'#aab6d8';
+ document.getElementById('score').textContent=enough?score:'–';
  gauge.style.background=`conic-gradient(${color} ${score*3.6}deg,#33427a 0deg)`;
- lastVerdict=score>=60?'HIGH RISK — Do not pay. Do not enter PIN.':score>=30?'SUSPICIOUS — Verify in your bank app first.':'LOW RISK — Still verify balance in bank app.';
+ lastVerdict=VERDICTS[tier][0];
  verdict.textContent=lastVerdict;verdict.style.color=color;
- flagsEl=document.getElementById('flags');
- flagsEl.innerHTML=flags.length?flags.sort((x,y)=>y[0]-x[0]).map(f=>`<div class="flag bad"><b>+${f[0]}</b> ${f[1]}</div>`).join(''):'<div class="flag ok">No known fraud patterns matched.</div>';
+ const flagsEl=document.getElementById('flags');
+ flagsEl.innerHTML=!enough?'<div class="flag">Message too short to judge — paste the full SMS/WhatsApp text. Short or empty input is never called safe.</div>':flags.length?flags.sort((x,y)=>y[0]-x[0]).map(f=>`<div class="flag bad"><b>+${f[0]}</b> ${f[1]}</div>`).join(''):'<div class="flag ok">No known fraud patterns matched.</div>';
  advice.style.display='block';
- advice.innerHTML=`<b>English:</b> ${lastVerdict}<br><b>हिंदी:</b> सावधान! PIN डालने से पैसे जाते हैं, आते नहीं। बैंक ऐप में बैलेंस खुद चेक करें।<br><b>తెలుగు:</b> జాగ్రత్త! PIN వేస్తే డబ్బు వెళ్తుంది, రాదు. బ్యాంక్ యాప్‌లో బ్యాలెన్స్ మీరే చూడండి.`;
+ advice.innerHTML=`<b>English:</b> ${VERDICTS[tier][0]}<br><b>हिंदी:</b> ${VERDICTS[tier][1]}<br><b>తెలుగు:</b> ${VERDICTS[tier][2]}`;
+ if(window.innerWidth<820)verdict.scrollIntoView({behavior:'smooth',block:'center'});
 }
 function speak(){if(!lastVerdict)analyze();const u=new SpeechSynthesisUtterance("Savdhaan! Yeh fraud ho sakta hai. PIN daalne se paise jaate hain, aate nahi.");u.lang='hi-IN';speechSynthesis.speak(u);}
 if(location.hash==='#demo')sample();
