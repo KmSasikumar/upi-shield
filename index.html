@@ -1,0 +1,81 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UPI Shield — Fraud Risk Checker | SnowCode</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:#0b1020;color:#eef2ff}
+header{padding:28px 20px 8px;text-align:center}h1{margin:0;font-size:clamp(28px,5vw,46px)}h1 span{color:#ffb020}
+.sub{color:#aab6d8;margin:8px auto;max-width:760px}
+main{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;max-width:1100px;margin:18px auto;padding:0 16px 40px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.card{background:#141b33;border:1px solid #26325c;border-radius:16px;padding:18px}
+label{font-weight:700;display:block;margin:12px 0 6px}textarea,input,select{width:100%;padding:11px;border-radius:10px;border:1px solid #33427a;background:#0e1430;color:#fff;font-size:15px}
+button{background:#ffb020;color:#111;border:0;padding:13px 20px;border-radius:12px;font-weight:800;cursor:pointer;font-size:16px}
+button.ghost{background:#26325c;color:#fff}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.gauge{width:190px;height:190px;border-radius:50%;margin:8px auto;display:grid;place-items:center;background:conic-gradient(#33427a 0deg,#33427a 360deg)}
+.gauge div{width:150px;height:150px;border-radius:50%;background:#141b33;display:grid;place-items:center;text-align:center}
+#score{font-size:44px;font-weight:900}#verdict{text-align:center;font-weight:800;font-size:20px}
+.flag{padding:9px 11px;border-radius:10px;margin:7px 0;background:#1b2447}.flag.bad{border-left:5px solid #ff4d4d}.flag.ok{border-left:5px solid #2ecc71}
+small{color:#aab6d8}.warn{background:#3a1414;border:1px solid #ff4d4d;padding:12px;border-radius:12px;margin-top:12px}
+</style></head><body>
+<header><h1>🛡️ UPI <span>Shield</span></h1>
+<p class="sub">Paste UPI threat. Get verdict in 2 seconds. Explainable fraud-risk checker for payment messages, collect requests and fake payment screenshots — in English, Hindi and Telugu.</p></header>
+<main>
+<section class="card">
+<label>Payment message / SMS / WhatsApp text</label>
+<textarea id="msg" rows="5" placeholder="Paste the message you received..."></textarea>
+<label>Amount (₹)</label><input id="amt" type="number" placeholder="e.g. 4999">
+<label>Sender UPI ID / phone</label><input id="sender" placeholder="e.g. refund.help@okaxis">
+<label>What are they asking you to do?</label>
+<select id="action"><option value="pay">Pay / send money</option><option value="pin">Enter UPI PIN to receive money</option><option value="otp">Share OTP / screen</option><option value="link">Click a link / download app</option><option value="none">Nothing, just informing</option></select>
+<div class="row"><button onclick="analyze()">Analyze Risk</button>
+<button class="ghost" onclick="sample()">Try a real scam sample</button>
+<button class="ghost" onclick="speak()">🔊 Voice warning</button></div>
+<h3>Fake payment screenshot checklist</h3>
+<div id="checks"></div>
+</section>
+<section class="card">
+<div class="gauge" id="gauge"><div><div><div id="score">–</div><small>risk / 100</small></div></div></div>
+<p id="verdict">Paste a message and analyze</p>
+<div id="flags"></div>
+<div class="warn" id="advice" style="display:none"></div>
+<p><small>Rule-based and explainable — every point is shown. No data leaves your browser. Report fraud: cybercrime.gov.in · Helpline 1930.</small></p>
+</section></main>
+<script>
+const CHECKS=["Sender name/UPI ID in screenshot does not match the person claiming payment","Amount font, spacing or alignment looks edited","No UTR / transaction ID, or UTR format looks wrong","Time/date in screenshot is old or mismatched","They sent screenshot but money is not in your bank balance","They pressure you to act fast / keep it secret"];
+document.getElementById('checks').innerHTML=CHECKS.map((c,i)=>`<label style="font-weight:400"><input type="checkbox" class="chk" style="width:auto"> ${c}</label>`).join('');
+let lastVerdict='';
+function sample(){msg.value="URGENT! Your KYC expired. Rs 4,999 refund pending. Click bit.ly/kyc-verify and enter UPI PIN to receive money immediately. Do not tell bank staff. -SBI Helpdesk";amt.value=4999;sender.value="sbi.refund.help@okaxis";action.value="pin";analyze();}
+const RULES=[
+[/enter.*(upi )?pin|pin.*receive|receive.*pin/i,30,"Asks for UPI PIN to RECEIVE money — PIN is only for sending. Classic fraud."],
+[/otp|screen ?shar|anydesk|teamviewer|quicksupport/i,25,"Asks for OTP or screen sharing — banks never ask this."],
+[/bit\.ly|tinyurl|t\.co|cutt\.ly|shorturl/i,18,"Shortened link hides the real destination."],
+[/urgent|immediately|within \d+ (min|hour)|account.*(block|freeze|suspend)|kyc.*(expir|block)/i,15,"Urgency / account-block threat pressures you to act without thinking."],
+[/refund|cashback|prize|lottery|won|reward|free money/i,14,"Refund / prize / cashback bait."],
+[/do not tell|keep.*secret|don't inform/i,14,"Asks for secrecy — a strong social-engineering signal."],
+[/helpdesk|customer care|support team/i,8,"Claims to be bank helpdesk/support in a personal message."],
+[/collect request|approve.*request/i,16,"Collect-request pattern: approving sends money OUT, not in."]];
+function analyze(){
+ let score=0,flags=[];
+ const text=msg.value;
+ RULES.forEach(([re,pts,why])=>{if(re.test(text)){score+=pts;flags.push([pts,why])}});
+ if(action.value==='pin'){score+=25;flags.push([25,"You selected: enter PIN to receive money."])}
+ if(action.value==='otp'){score+=25;flags.push([25,"You selected: share OTP / screen."])}
+ if(action.value==='link'){score+=12;flags.push([12,"You selected: click link / download app."])}
+ const s=sender.value.toLowerCase();
+ if(/help|refund|support|kyc|bank|sbi|paytm|phonepe|gpay/.test(s)&&s.includes('@')){score+=12;flags.push([12,"Sender UPI ID impersonates a bank/brand (help/refund/support in handle)."])}
+ const a=+amt.value; if(a>=1000&&a%1000===999||a===4999||a===9999){score+=5;flags.push([5,"Amount pattern ₹x,999 is common in scam scripts."])}
+ const ticked=document.querySelectorAll('.chk:checked').length;
+ if(ticked){score+=ticked*7;flags.push([ticked*7,ticked+" fake-screenshot red flag(s) ticked."])}
+ score=Math.min(100,score);
+ const color=score>=60?'#ff4d4d':score>=30?'#ffb020':'#2ecc71';
+ document.getElementById('score').textContent=score;
+ gauge.style.background=`conic-gradient(${color} ${score*3.6}deg,#33427a 0deg)`;
+ lastVerdict=score>=60?'HIGH RISK — Do not pay. Do not enter PIN.':score>=30?'SUSPICIOUS — Verify in your bank app first.':'LOW RISK — Still verify balance in bank app.';
+ verdict.textContent=lastVerdict;verdict.style.color=color;
+ flagsEl=document.getElementById('flags');
+ flagsEl.innerHTML=flags.length?flags.sort((x,y)=>y[0]-x[0]).map(f=>`<div class="flag bad"><b>+${f[0]}</b> ${f[1]}</div>`).join(''):'<div class="flag ok">No known fraud patterns matched.</div>';
+ advice.style.display='block';
+ advice.innerHTML=`<b>English:</b> ${lastVerdict}<br><b>हिंदी:</b> सावधान! PIN डालने से पैसे जाते हैं, आते नहीं। बैंक ऐप में बैलेंस खुद चेक करें।<br><b>తెలుగు:</b> జాగ్రత్త! PIN వేస్తే డబ్బు వెళ్తుంది, రాదు. బ్యాంక్ యాప్‌లో బ్యాలెన్స్ మీరే చూడండి.`;
+}
+function speak(){if(!lastVerdict)analyze();const u=new SpeechSynthesisUtterance("Savdhaan! Yeh fraud ho sakta hai. PIN daalne se paise jaate hain, aate nahi.");u.lang='hi-IN';speechSynthesis.speak(u);}
+if(location.hash==='#demo')sample();
+</script></body></html>
